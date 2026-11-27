@@ -1,0 +1,1 @@
+7 stops: optimal=56, nearest-neighbour=65, ratio=1.161

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mini-Courier Planner</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#1c2230;--mut:#667085;--line:#e3e6eb;--acc:#1f6feb;--ok:#18794e}
+@media (prefers-color-scheme:dark){:root{--bg:#12151c;--card:#1b2029;--ink:#e8ebf1;--mut:#9aa3b2;--line:#2b3240;--acc:#5b9dff;--ok:#4cc38a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,Segoe UI,sans-serif}
+header{padding:16px 24px;border-bottom:1px solid var(--line);background:var(--card)}
+header h1{margin:0;font-size:18px}header p{margin:2px 0 0;color:var(--mut);font-size:12.5px}
+main{display:grid;grid-template-columns:300px 1fr;gap:16px;padding:16px 24px;max-width:1300px;margin:auto}
+@media(max-width:900px){main{grid-template-columns:1fr;padding:12px 16px}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:16px}
+.card h2{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+label{display:block;font-size:12.5px;color:var(--mut);margin:8px 0 3px}
+input[type=number],textarea{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:12px ui-monospace,Consolas,monospace}
+textarea{height:110px;resize:vertical}
+button{cursor:pointer;border:0;border-radius:7px;padding:9px 14px;font-weight:600;background:var(--acc);color:#fff;width:100%;margin-top:10px}
+button.sec{background:transparent;color:var(--acc);border:1px solid var(--line);margin-top:6px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--mut);font-weight:600}tr.in td{background:rgba(24,121,78,.12)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.tab{padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--ink);width:auto;margin:0;font-weight:500}
+.tab.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.kv{display:flex;gap:18px;flex-wrap:wrap;margin:6px 0 10px}.kv b{display:block;font-size:18px}.kv span{color:var(--mut);font-size:12px}
+svg{width:100%;height:auto;max-height:430px;background:var(--bg);border-radius:8px}
+.err{color:#c0362c;font-weight:600;margin-top:8px}
+.bar{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:12.5px}.bar i{display:block;height:12px;background:var(--acc);border-radius:3px;min-width:2px}
+.mut{color:var(--mut)}
+</style></head><body>
+<header><h1>Mini-Courier Planner</h1>
+<p>Merge sort &rarr; 0/1 knapsack (DP) &rarr; Dijkstra &rarr; nearest-neighbour TSP</p></header>
+<main>
+<aside>
+ <div class="card"><h2>Inputs</h2>
+  <label for="cap">Van capacity (kg)</label><input id="cap" type="number" min="1" value="25">
+  <label for="csv">Parcels CSV</label><textarea id="csv" spellcheck="false"></textarea>
+  <label for="gj">City graph JSON</label><textarea id="gj" spellcheck="false"></textarea>
+  <label>Or load files</label>
+  <input type="file" id="fcsv" accept=".csv"><input type="file" id="fjson" accept=".json" style="margin-top:4px">
+  <button id="go">Plan deliveries</button>
+  <button class="sec" id="reset">Reset to sample data</button>
+  <div id="err" class="err"></div>
+ </div>
+</aside>
+<section id="out"><div class="card mut">Press <b>Plan deliveries</b> to see the sorted parcels, knapsack choice, routes and runtimes.</div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let samples=null,data=null,cur=0;
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+async function init(){samples=await (await fetch('/api/samples')).json();reset();run();}
+function reset(){$('csv').value=samples.parcels_csv;$('gj').value=samples.graph_json;$('cap').value=25;}
+function readFile(inp,target){inp.onchange=()=>{const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$(target).value=r.result};r.readAsText(f)}}
+readFile($('fcsv'),'csv');readFile($('fjson'),'gj');
+$('reset').onclick=()=>{reset();$('err').textContent=''};
+$('go').onclick=run;
+async function run(){
+  $('err').textContent='';
+  const res=await fetch('/api/plan',{method:'POST',body:JSON.stringify({capacity:$('cap').value,parcels_csv:$('csv').value,graph_json:$('gj').value})});
+  const j=await res.json();
+  if(!res.ok){$('err').textContent=j.error;return}
+  data=j;cur=0;render();
+}
+function layout(nodes,depot){ // depot in centre, others on a circle
+  const pos={},W=620,H=400,cx=W/2,cy=H/2,others=nodes.filter(n=>n!==depot),R=150;
+  pos[depot]=[cx,cy];
+  others.forEach((n,i)=>{const a=2*Math.PI*i/others.length-Math.PI/2;pos[n]=[cx+R*1.35*Math.cos(a),cy+R*Math.sin(a)]});
+  return pos;
+}
+function mapSVG(t){
+  const pos=layout(data.nodes,data.depot),used=new Set(),stops=new Set(t.stops);
+  for(let i=0;i<t.path.length-1;i++)used.add([t.path[i],t.path[i+1]].sort().join('|'));
+  let s='<svg viewBox="0 0 620 400" role="img" aria-label="City graph with the route highlighted">';
+  data.edges.forEach(([u,v,w])=>{const [x1,y1]=pos[u],[x2,y2]=pos[v],on=used.has([u,v].sort().join('|'));
+    s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${on?'var(--acc)':'var(--line)'}" stroke-width="${on?3.5:1.5}"/>`;
+    s+=`<text x="${(x1+x2)/2}" y="${(y1+y2)/2-3}" font-size="10" fill="var(--mut)" text-anchor="middle">${w}</text>`});
+  data.nodes.forEach(n=>{const [x,y]=pos[n],d=n===data.depot,st=stops.has(n);
+    s+=`<circle cx="${x}" cy="${y}" r="${d?17:14}" fill="${d?'var(--ok)':st?'var(--acc)':'var(--card)'}" stroke="${d||st?'none':'var(--mut)'}"/>`;
+    s+=`<text x="${x}" y="${y+4}" font-size="${d?9:11}" font-weight="600" text-anchor="middle" fill="${d||st?'#fff':'var(--ink)'}">${esc(d?'Depot':n)}</text>`});
+  return s+'</svg>';
+}
+function render(){
+  const t=data.trips[cur],ids=new Set(data.trip1_ids);
+  let h=`<div class="card"><h2>1 · Parcels sorted (deadline, then priority)</h2><table><tr><th>ID</th><th>To</th><th>Weight</th><th>Priority</th><th>Deadline</th><th>Value</th></tr>`;
+  data.sorted.forEach(p=>h+=`<tr class="${ids.has(p.id)?'in':''}"><td>${esc(p.id)}</td><td>${esc(p.dest)}</td><td>${p.weight} kg</td><td>${p.priority}</td><td>${p.deadline} h</td><td>${p.value}</td></tr>`);
+  h+=`</table><p class="mut">Green rows = chosen by knapsack for trip 1 (capacity ${data.capacity} kg, best value ${data.trip1_best}).</p></div>`;
+  if(!data.trips.length){h+='<div class="card">No parcel fits in the van.</div>'}
+  else{
+   h+=`<div class="card"><h2>2 · Trips &amp; routes</h2><div class="tabs">`+data.trips.map((_,i)=>`<button class="tab ${i===cur?'on':''}" onclick="cur=${i};render()">Trip ${i+1}</button>`).join('')+`</div>`;
+   h+=`<div class="kv"><div><b>${t.weight} / ${data.capacity} kg</b><span>load</span></div><div><b>${t.value}</b><span>knapsack value</span></div><div><b>${t.length}</b><span>route distance</span></div><div><b>${t.parcels.length}</b><span>parcels</span></div></div>`;
+   h+=mapSVG(t);
+   h+=`<p><b>Stop order:</b> ${esc(data.depot)} &rarr; ${t.stops.map(esc).join(' &rarr; ')} &rarr; ${esc(data.depot)}</p><p class="mut"><b>Full path:</b> ${t.path.map(esc).join(' › ')}</p>`;
+   h+=`<p><b>Parcels:</b> ${t.parcels.map(p=>esc(p.id)+' ('+p.weight+'kg→'+esc(p.dest)+')').join(', ')}</p></div>`;
+  }
+  if(data.undeliverable.length)h+=`<div class="card"><h2>Undeliverable (heavier than the van)</h2>${data.undeliverable.map(p=>esc(p.id)+' ('+p.weight+' kg)').join(', ')}</div>`;
+  const tm=data.timings_ms,mx=Math.max(...Object.values(tm),1e-9);
+  h+=`<div class="card"><h2>3 · Runtime of this run</h2>`+Object.entries(tm).map(([k,v])=>`<div class="bar"><span style="width:70px">${k}</span><i style="width:${Math.max(2,v/mx*60)}%"></i><span>${v} ms</span></div>`).join('')+`</div>`;
+  h+=`<div class="card"><h2>4 · Benchmark (50–1600 parcels)</h2><div id="bench" class="mut">Loading…</div></div>`;
+  $('out').innerHTML=h;benchmark();
+}
+async function benchmark(){
+  const rows=await (await fetch('/api/benchmark')).json(),el=$('bench');
+  if(!rows.length){el.textContent='Run python benchmark.py first to generate outputs/benchmark_results.csv';return}
+  const keys=['merge','quick','insertion','knapsack','dijkstra','tsp'],mx=Math.max(...rows.flatMap(r=>keys.map(k=>+r[k])));
+  const last=rows[rows.length-1];
+  el.innerHTML=`<p class="mut">Largest input: ${last.n} parcels (seconds)</p>`+keys.map(k=>`<div class="bar"><span style="width:80px">${k}</span><i style="width:${Math.max(1,+last[k]/mx*60)}%"></i><span>${(+last[k]*1000).toFixed(2)} ms</span></div>`).join('')+
+   `<table style="margin-top:10px"><tr><th>n</th>${keys.map(k=>`<th>${k} (ms)</th>`).join('')}</tr>`+rows.map(r=>`<tr><td>${r.n}</td>${keys.map(k=>`<td>${(+r[k]*1000).toFixed(2)}</td>`).join('')}</tr>`).join('')+`</table>`;
+}
+init();
+</script></body></html>

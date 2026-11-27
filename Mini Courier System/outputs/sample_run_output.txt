@@ -1,0 +1,32 @@
+=== PHASE 2a: Parcels sorted by deadline, priority ===
+  P05 -> E   wt=4  prio=10 deadline=2 h value=122
+  P12 -> C   wt=4  prio=9  deadline=3 h value=111
+  P01 -> A   wt=5  prio=9  deadline=4 h value=110
+  P10 -> I   wt=5  prio=8  deadline=5 h value=99
+  P03 -> C   wt=3  prio=8  deadline=6 h value=98
+  P07 -> G   wt=2  prio=7  deadline=8 h value=86
+  P09 -> B   wt=3  prio=6  deadline=10h value=74
+  P02 -> B   wt=8  prio=6  deadline=10h value=74
+  P06 -> F   wt=7  prio=5  deadline=12h value=62
+  P04 -> D1  wt=6  prio=4  deadline=20h value=44
+  P08 -> H   wt=9  prio=3  deadline=24h value=30
+  P11 -> J   wt=6  prio=2  deadline=24h value=20
+
+=== PHASE 2b: Knapsack for trip 1 (capacity 25 kg) ===
+  Best value = 626; parcels = ['P05', 'P12', 'P01', 'P10', 'P03', 'P07']; weight = 23
+
+=== PHASE 3: Dijkstra + Nearest-Neighbour TSP (all trips) ===
+  Trip 1: parcels=['P05', 'P12', 'P01', 'P10', 'P03', 'P07'] load=23kg value=626
+          stop order : Depot -> A -> C -> E -> G -> I -> Depot
+          full path  : Depot > B > A > B > C > F > E > H > G > I > F > C > B > Depot
+          distance   : 39
+  Trip 2: parcels=['P09', 'P02', 'P06', 'P04'] load=24kg value=254
+          stop order : Depot -> B -> F -> D1 -> Depot
+          full path  : Depot > B > C > F > E > D1 > A > B > Depot
+          distance   : 22
+  Trip 3: parcels=['P08', 'P11'] load=15kg value=50
+          stop order : Depot -> H -> J -> Depot
+          full path  : Depot > B > E > H > J > C > B > Depot
+          distance   : 31
+
+  Step runtimes (s): {'sort': '0.000015', 'knapsack': '0.000083', 'routing': '0.000146'}
